@@ -1,0 +1,496 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+
+<head>
+  <meta charset="UTF-8">
+
+  <meta
+    name="viewport"
+    content="width=device-width, initial-scale=1.0, maximum-scale=1.0"
+  >
+
+  <title>Escanear QR Code • J.ARQ.J 2026</title>
+
+  <script src="https://unpkg.com/html5-qrcode"></script>
+
+  <style>
+    * {
+      box-sizing: border-box;
+    }
+
+    body {
+      margin: 0;
+      min-height: 100vh;
+      padding: 24px;
+      font-family: Arial, sans-serif;
+      background: #f2f5fc;
+      color: #071b59;
+    }
+
+    .pagina {
+      width: 100%;
+      max-width: 520px;
+      margin: 0 auto;
+    }
+
+    .topo {
+      margin-bottom: 24px;
+      text-align: center;
+    }
+
+    .tag {
+      display: block;
+      margin-bottom: 8px;
+      color: #123b9b;
+      font-size: 14px;
+      font-weight: 800;
+      letter-spacing: 2px;
+    }
+
+    h1 {
+      margin: 0 0 10px;
+      font-size: 30px;
+    }
+
+    .topo p {
+      margin: 0;
+      color: #64748b;
+      font-size: 17px;
+      line-height: 1.5;
+    }
+
+    .card {
+      padding: 20px;
+      border-radius: 24px;
+      background: #ffffff;
+      box-shadow: 0 16px 40px rgba(7, 27, 89, 0.13);
+    }
+
+    #leitorQRCode {
+      width: 100%;
+      overflow: hidden;
+      border-radius: 18px;
+    }
+
+    .mensagem {
+      margin: 18px 0 0;
+      text-align: center;
+      color: #64748b;
+      font-size: 15px;
+      line-height: 1.5;
+    }
+
+    .erro {
+      color: #c62828;
+    }
+
+    .sucesso {
+      color: #168653;
+      font-weight: 700;
+    }
+
+    .botao {
+      width: 100%;
+      min-height: 58px;
+      margin-top: 20px;
+      border: 0;
+      border-radius: 16px;
+      background: #123b9b;
+      color: #ffffff;
+      font-size: 17px;
+      font-weight: 800;
+      cursor: pointer;
+    }
+
+    .botao-secundario {
+      background: #e9eef8;
+      color: #071b59;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+
+<body>
+
+  <main class="pagina">
+
+    <header class="topo">
+      <span class="tag">
+        J.ARQ.J 2026
+      </span>
+
+      <h1>
+        Escanear QR Code
+      </h1>
+
+      <p>
+        Aponte a câmera para o QR Code do comprador.
+      </p>
+    </header>
+
+    <section class="card">
+
+      <div id="leitorQRCode"></div>
+
+      <p
+        id="mensagemScanner"
+        class="mensagem"
+      >
+        Preparando a câmera...
+      </p>
+
+      <button
+        id="btnTentarNovamente"
+        class="botao hidden"
+        type="button"
+      >
+        Tentar novamente
+      </button>
+
+      <button
+        id="btnVoltar"
+        class="botao botao-secundario"
+        type="button"
+      >
+        Voltar para a equipe
+      </button>
+
+    </section>
+
+  </main>
+
+  <script>
+    const URL_APPS_SCRIPT =
+      'https://script.google.com/macros/s/AKfycbxXrdWTBQqNIT2QUnSK9toIk4VYy96k2lJngxeKThb8uTrOtalY4thbIeTVCqr_2Y3HDg/exec';
+
+    let leitorQRCode = null;
+    let leituraConcluida = false;
+
+    document.addEventListener(
+      'DOMContentLoaded',
+      iniciarScanner
+    );
+
+    document
+      .getElementById('btnTentarNovamente')
+      .addEventListener(
+        'click',
+        iniciarScanner
+      );
+
+    document
+      .getElementById('btnVoltar')
+      .addEventListener(
+        'click',
+        voltarParaEquipe
+      );
+
+
+    async function iniciarScanner() {
+      leituraConcluida = false;
+
+      alterarMensagem(
+        'Solicitando acesso à câmera...',
+        ''
+      );
+
+      document
+        .getElementById('btnTentarNovamente')
+        .classList.add('hidden');
+
+      try {
+        if (
+          typeof Html5Qrcode === 'undefined'
+        ) {
+          throw new Error(
+            'A biblioteca do scanner não foi carregada.'
+          );
+        }
+
+        if (leitorQRCode) {
+          try {
+            await leitorQRCode.stop();
+          } catch (erro) {
+          }
+
+          try {
+            await leitorQRCode.clear();
+          } catch (erro) {
+          }
+        }
+
+        leitorQRCode =
+          new Html5Qrcode(
+            'leitorQRCode'
+          );
+
+        await leitorQRCode.start(
+          {
+            facingMode: 'environment'
+          },
+          {
+            fps: 12,
+
+            qrbox: function(
+              largura,
+              altura
+            ) {
+              const tamanho =
+                Math.floor(
+                  Math.min(
+                    largura,
+                    altura
+                  ) * 0.72
+                );
+
+              return {
+                width: tamanho,
+                height: tamanho
+              };
+            },
+
+            aspectRatio: 1
+          },
+          processarLeitura,
+          function() {
+            // Falhas enquanto a câmera procura o QR
+            // são normais.
+          }
+        );
+
+        alterarMensagem(
+          'Aponte a câmera para o QR Code.',
+          ''
+        );
+
+      } catch (erro) {
+        console.error(
+          'Erro ao iniciar scanner:',
+          erro
+        );
+
+        alterarMensagem(
+          obterMensagemCamera(erro),
+          'erro'
+        );
+
+        document
+          .getElementById('btnTentarNovamente')
+          .classList.remove('hidden');
+      }
+    }
+
+
+    async function processarLeitura(
+      textoLido
+    ) {
+      if (leituraConcluida) {
+        return;
+      }
+
+      textoLido =
+        String(
+          textoLido || ''
+        ).trim();
+
+      if (!textoLido) {
+        return;
+      }
+
+      const parametros =
+        extrairParametrosQRCode(
+          textoLido
+        );
+
+      if (
+        !parametros.codigo ||
+        !parametros.token
+      ) {
+        alterarMensagem(
+          'Este QR Code não pertence ao sistema de almoços.',
+          'erro'
+        );
+
+        return;
+      }
+
+      leituraConcluida = true;
+
+      alterarMensagem(
+        'QR Code identificado. Abrindo a compra...',
+        'sucesso'
+      );
+
+      try {
+        if (leitorQRCode) {
+          await leitorQRCode.stop();
+        }
+      } catch (erro) {
+      }
+
+      const destino =
+        URL_APPS_SCRIPT +
+        '?pagina=equipe' +
+        '&codigo=' +
+        encodeURIComponent(
+          parametros.codigo
+        ) +
+        '&token=' +
+        encodeURIComponent(
+          parametros.token
+        );
+
+      window.location.href =
+        destino;
+    }
+
+
+    function extrairParametrosQRCode(
+      texto
+    ) {
+      texto =
+        String(
+          texto || ''
+        ).trim();
+
+      const resultado = {
+        codigo: '',
+        token: ''
+      };
+
+      /*
+       * Novo QR compacto:
+       * JARQJ|ALM-0001|TOKEN
+       */
+      if (
+        texto.toUpperCase().startsWith(
+          'JARQJ|'
+        )
+      ) {
+        const partes =
+          texto.split('|');
+
+        resultado.codigo =
+          String(
+            partes[1] || ''
+          ).trim();
+
+        resultado.token =
+          String(
+            partes[2] || ''
+          ).trim();
+
+        return resultado;
+      }
+
+      /*
+       * Compatibilidade com QR antigo
+       * contendo o link completo.
+       */
+      try {
+        const url =
+          new URL(texto);
+
+        resultado.codigo =
+          String(
+            url.searchParams.get(
+              'codigo'
+            ) || ''
+          ).trim();
+
+        resultado.token =
+          String(
+            url.searchParams.get(
+              'token'
+            ) || ''
+          ).trim();
+
+      } catch (erro) {
+        console.warn(
+          'Conteúdo inválido:',
+          erro
+        );
+      }
+
+      return resultado;
+    }
+
+
+    function voltarParaEquipe() {
+      window.location.href =
+        URL_APPS_SCRIPT +
+        '?pagina=equipe';
+    }
+
+
+    function alterarMensagem(
+      mensagem,
+      classe
+    ) {
+      const elemento =
+        document.getElementById(
+          'mensagemScanner'
+        );
+
+      elemento.textContent =
+        mensagem;
+
+      elemento.className =
+        'mensagem';
+
+      if (classe) {
+        elemento.classList.add(
+          classe
+        );
+      }
+    }
+
+
+    function obterMensagemCamera(
+      erro
+    ) {
+      const mensagem =
+        String(
+          erro &&
+          erro.message
+            ? erro.message
+            : erro || ''
+        ).toLowerCase();
+
+      if (
+        mensagem.includes(
+          'notallowed'
+        ) ||
+        mensagem.includes(
+          'permission'
+        )
+      ) {
+        return (
+          'O acesso à câmera foi bloqueado. ' +
+          'Permita o uso da câmera nas configurações do navegador.'
+        );
+      }
+
+      if (
+        mensagem.includes(
+          'notfound'
+        )
+      ) {
+        return (
+          'Nenhuma câmera foi encontrada neste dispositivo.'
+        );
+      }
+
+      return (
+        'Não foi possível abrir a câmera. ' +
+        'Tente novamente.'
+      );
+    }
+  </script>
+
+</body>
+
+</html>
